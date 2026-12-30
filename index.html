@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#090a0f">
+  <title>Photobooth Tahun Baru 2027</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cloudflare.com"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body {
+      background: radial-gradient(circle at top, #1b2735 0%, #090a0f 100%);
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 14px;
+      text-align: center;
+      background: linear-gradient(90deg, #ffd700, #ff6b6b, #4ecdc4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .main-stage {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      width: 100%;
+      max-width: 1040px;
+    }
+    .booth-container {
+      position: relative;
+      width: 100%;
+      max-width: 640px;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border: 4px solid #ffd700;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 0 25px rgba(255, 215, 0, 0.3);
+    }
+    video, canvas#overlayCanvas, img#photoResult {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+    }
+    video { transform: scaleX(-1); }
+    canvas#overlayCanvas { pointer-events: none; z-index: 2; }
+    img#photoResult { z-index: 3; display: none; }
+    #countdown {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 5.5rem;
+      font-weight: bold;
+      color: #ffd700;
+      text-shadow: 0 0 25px rgba(255, 107, 107, 0.9);
+      z-index: 4;
+      display: none;
+    }
+    #flash {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 5;
+      transition: opacity 0.3s ease-out;
+    }
+    .qr-panel {
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(255, 215, 0, 0.5);
+      border-radius: 16px;
+      padding: 18px;
+      width: 250px;
+      text-align: center;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .qr-panel h3 { color: #ffd700; font-size: 1.1rem; }
+    #qrcode {
+      background: #fff;
+      padding: 10px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 190px;
+      min-width: 190px;
+    }
+    #qrStatus { font-size: 0.85rem; color: #ddd; }
+    .controls {
+      margin-top: 18px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      padding: 12px 22px;
+      font-size: 0.95rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+    }
+    #btnSnap { background: linear-gradient(135deg, #ffd700, #ff8c00); color: #111; }
+    #btnRetake { background: #333; color: #fff; display: none; }
+    #btnDownload { background: linear-gradient(135deg, #00c853, #009624); color: #fff; display: none; }
+  </style>
+</head>
+<body>
+
+  <h1>✨ Happy New Year 2027 Photobooth ✨</h1>
+
+  <div class="main-stage">
+    <div class="booth-container">
+      <video id="video" autoplay playsinline></video>
+      <canvas id="overlayCanvas"></canvas>
+      <img id="photoResult" alt="Hasil Foto">
+      <div id="countdown">3</div>
+      <div id="flash"></div>
+    </div>
+
+    <div class="qr-panel" id="qrPanel">
+      <h3>📱 Scan QR Unduh Foto</h3>
+      <div id="qrcode"></div>
+      <p id="qrStatus">Membuat QR Code...</p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="btnSnap">📸 Ambil Foto (3 Detik)</button>
+    <button id="btnRetake">🔄 Foto Ulang</button>
+    <button id="btnDownload">💾 Simpan di Perangkat</button>
+  </div>
+
+  <canvas id="captureCanvas" style="display:none;"></canvas>
+
+  <script>
+    const IMGBB_API_KEY = 'TEMPEL_API_KEY_IMGBB_DISINI';
+    const AUTO_DELETE_SECONDS = 86400;
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+
+    const video = document.getElementById('video');
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    const oCtx = overlayCanvas.getContext('2d');
+    const captureCanvas = document.getElementById('captureCanvas');
+    const cCtx = captureCanvas.getContext('2d');
+    const photoResult = document.getElementById('photoResult');
+    const countdownEl = document.getElementById('countdown');
+    const flashEl = document.getElementById('flash');
+    const qrPanel = document.getElementById('qrPanel');
+    const qrcodeContainer = document.getElementById('qrcode');
+    const qrStatus = document.getElementById('qrStatus');
+    const btnSnap = document.getElementById('btnSnap');
+    const btnRetake = document.getElementById('btnRetake');
+    const btnDownload = document.getElementById('btnDownload');
+
+    async function startCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' },
+          audio: false
+        });
+        video.srcObject = stream;
+        video.onloadedmetadata = () => {
+          overlayCanvas.width = video.videoWidth || 800;
+          overlayCanvas.height = video.videoHeight || 600;
+          captureCanvas.width = overlayCanvas.width;
+          captureCanvas.height = overlayCanvas.height;
+        };
+      } catch (err) {
+        alert('Gagal mengakses kamera. Izinkan akses kamera pada pengaturan aplikasi.');
+      }
+    }
+
+    const particles = [];
+    const colors = ['#ffd700', '#ff4d4d', '#4dff88', '#4dd2ff', '#ff66ff'];
+
+    function spawnFirework() {
+      const x = Math.random() * overlayCanvas.width;
+      const y = Math.random() * (overlayCanvas.height * 0.45);
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      for (let i = 0; i < 32; i++) {
+        const angle = (Math.PI * 2 * i) / 32;
+        const speed = 1.5 + Math.random() * 2.5;
+        particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, alpha: 1, color });
+      }
+    }
+    setInterval(spawnFirework, 1200);
+
+    function drawFrameAndFireworks(ctx, w, h) {
+      ctx.save();
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = Math.max(8, w * 0.012);
+      ctx.strokeRect(12, 12, w - 24, h - 24);
+
+      const grad = ctx.createLinearGradient(0, h - 90, 0, h);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0.85)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(12, h - 95, w - 24, 83);
+
+      ctx.fillStyle = '#ffd700';
+      ctx.font = `bold ${Math.round(w * 0.036)}px Segoe UI, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('🎆 HAPPY NEW YEAR 2027 🎆', w / 2, h - 32);
+      ctx.restore();
+    }
+
+    function animateOverlay() {
+      const w = overlayCanvas.width;
+      const h = overlayCanvas.height;
+      oCtx.clearRect(0, 0, w, h);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.03;
+        p.alpha -= 0.018;
+        if (p.alpha <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        oCtx.globalAlpha = p.alpha;
+        oCtx.fillStyle = p.color;
+        oCtx.beginPath();
+        oCtx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        oCtx.fill();
+      }
+      oCtx.globalAlpha = 1;
+      drawFrameAndFireworks(oCtx, w, h);
+      requestAnimationFrame(animateOverlay);
+    }
+
+    btnSnap.addEventListener('click', () => {
+      let count = 3;
+      btnSnap.disabled = true;
+      countdownEl.style.display = 'block';
+      countdownEl.textContent = count;
+
+      const timer = setInterval(() => {
+        count--;
+        if (count > 0) {
+          countdownEl.textContent = count;
+        } else {
+          clearInterval(timer);
+          countdownEl.style.display = 'none';
+          takePhoto();
+          btnSnap.disabled = false;
+        }
+      }, 1000);
+    });
+
+    async function takePhoto() {
+      const w = captureCanvas.width;
+      const h = captureCanvas.height;
+
+      flashEl.style.opacity = '0.9';
+      setTimeout(() => { flashEl.style.opacity = '0'; }, 150);
+
+      cCtx.save();
+      cCtx.translate(w, 0);
+      cCtx.scale(-1, 1);
+      cCtx.drawImage(video, 0, 0, w, h);
+      cCtx.restore();
+
+      cCtx.drawImage(overlayCanvas, 0, 0, w, h);
+
+      const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.88);
+      photoResult.src = dataUrl;
+      photoResult.style.display = 'block';
+
+      btnSnap.style.display = 'none';
+      btnRetake.style.display = 'inline-block';
+      btnDownload.style.display = 'inline-block';
+
+      qrPanel.style.display = 'flex';
+      qrcodeContainer.innerHTML = '';
+      qrStatus.textContent = '⏳ Mengunggah foto ke cloud...';
+
+      await uploadAndGenerateQR(dataUrl);
+    }
+
+    async function uploadAndGenerateQR(dataUrl) {
+      if (!IMGBB_API_KEY || IMGBB_API_KEY === 'TEMPEL_API_KEY_IMGBB_DISINI') {
+        qrStatus.textContent = '⚠️ Isi IMGBB_API_KEY di index.html agar QR Code aktif.';
+        return;
+      }
+
+      try {
+        const base64Image = dataUrl.split(',')[1];
+        const formData = new FormData();
+        formData.append('image', base64Image);
+
+        const url = `https://imgbb.com{AUTO_DELETE_SECONDS}&key=${IMGBB_API_KEY}`;
+        const response = await fetch(url, { method: 'POST', body: formData });
+        const result = await response.json();
+
+        if (result.success) {
+const photoUrl = result.data.url_viewer;
+qrcodeContainer.innerHTML = '';
+new QRCode(qrcodeContainer, {
+text: photoUrl,
+width: 170,
+height: 170,
+colorDark: '#000000',
+colorLight: '#ffffff',
+correctLevel: QRCode.CorrectLevel.M
+});
+qrStatus.textContent = 'Scan QR Code dengan HP untuk mengunduh foto.';
+} else {
+qrStatus.textContent = '❌ Gagal membuat tautan QR.';
+}
+} catch (error) {
+qrStatus.textContent = '❌ Koneksi internet terputus saat mengunggah.';
+}
+}
+
+btnRetake.addEventListener('click', () => {
+photoResult.style.display = 'none';
+qrPanel.style.display = 'none';
+qrcodeContainer.innerHTML = '';
+btnSnap.style.display = 'inline-block';
+btnRetake.style.display = 'none';
+btnDownload.style.display = 'none';
+});
+
+btnDownload.addEventListener('click', () => {
+const link = document.createElement('a');
+link.download = photobooth-2027-${Date.now()}.jpg;
+link.href = photoResult.src;
+link.click();
+});
+
+startCamera();
+animateOverlay();
