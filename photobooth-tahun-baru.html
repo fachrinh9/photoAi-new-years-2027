@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Photobooth Kembang Api Tahun Baru</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body {
+      background: radial-gradient(circle at top, #1b2735 0%, #090a0f 100%);
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 15px;
+      text-align: center;
+      background: linear-gradient(90deg, #ffd700, #ff6b6b, #4ecdc4);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .booth-container {
+      position: relative;
+      width: 100%;
+      max-width: 720px;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border: 4px solid #ffd700;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 0 30px rgba(255, 215, 0, 0.3);
+    }
+    video, canvas#overlayCanvas, img#photoResult {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+    }
+    video { transform: scaleX(-1); } /* Efek cermin agar natural */
+    canvas#overlayCanvas { pointer-events: none; z-index: 2; }
+    img#photoResult { z-index: 3; display: none; }
+    
+    #countdown {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 6rem;
+      font-weight: bold;
+      color: #ffd700;
+      text-shadow: 0 0 25px rgba(255, 107, 107, 0.9);
+      z-index: 4;
+      display: none;
+    }
+    #flash {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 5;
+      transition: opacity 0.3s ease-out;
+    }
+    .controls {
+      margin-top: 20px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      padding: 12px 24px;
+      font-size: 1rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    button:active { transform: scale(0.96); }
+    #btnSnap {
+      background: linear-gradient(135deg, #ffd700, #ff8c00);
+      color: #111;
+      box-shadow: 0 4px 15px rgba(255, 140, 0, 0.4);
+    }
+    #btnRetake {
+      background: #333;
+      color: #fff;
+      display: none;
+    }
+    #btnDownload {
+      background: linear-gradient(135deg, #00c853, #009624);
+      color: #fff;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>✨ Happy New Year 2027 Photobooth ✨</h1>
+
+  <div class="booth-container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="overlayCanvas"></canvas>
+    <img id="photoResult" alt="Hasil Foto">
+    <div id="countdown">3</div>
+    <div id="flash"></div>
+  </div>
+
+  <div class="controls">
+    <button id="btnSnap">📸 Ambil Foto (3 Detik)</button>
+    <button id="btnRetake">🔄 Foto Ulang</button>
+    <button id="btnDownload">💾 Simpan Foto</button>
+  </div>
+
+  <canvas id="captureCanvas" style="display:none;"></canvas>
+
+  <script>
+    const video = document.getElementById('video');
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    const oCtx = overlayCanvas.getContext('2d');
+    const captureCanvas = document.getElementById('captureCanvas');
+    const cCtx = captureCanvas.getContext('2d');
+    const photoResult = document.getElementById('photoResult');
+    const countdownEl = document.getElementById('countdown');
+    const flashEl = document.getElementById('flash');
+
+    const btnSnap = document.getElementById('btnSnap');
+    const btnRetake = document.getElementById('btnRetake');
+    const btnDownload = document.getElementById('btnDownload');
+
+    // 1. Nyalakan Kamera
+    async function startCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: 'user' },
+          audio: false
+        });
+        video.srcObject = stream;
+        video.onloadedmetadata = () => {
+          overlayCanvas.width = video.videoWidth || 800;
+          overlayCanvas.height = video.videoHeight || 600;
+          captureCanvas.width = overlayCanvas.width;
+          captureCanvas.height = overlayCanvas.height;
+        };
+      } catch (err) {
+        alert('Gagal mengakses kamera. Pastikan izin kamera aktif atau gunakan HTTPS/localhost.');
+      }
+    }
+
+    // 2. Animasi Partikel Kembang Api & Bingkai
+    const particles = [];
+    const colors = ['#ffd700', '#ff4d4d', '#4dff88', '#4dd2ff', '#ff66ff'];
+
+    function spawnFirework() {
+      const x = Math.random() * overlayCanvas.width;
+      const y = Math.random() * (overlayCanvas.height * 0.45);
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      for (let i = 0; i < 32; i++) {
+        const angle = (Math.PI * 2 * i) / 32;
+        const speed = 1.5 + Math.random() * 2.5;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          color
+        });
+      }
+    }
+
+    setInterval(spawnFirework, 1200);
+
+    function drawFrameAndFireworks(ctx, w, h) {
+      // Bingkai emas sudut & teks bawah
+      ctx.save();
+      ctx.strokeStyle = '#ffd700';
+      ctx.lineWidth = Math.max(8, w * 0.012);
+      ctx.strokeRect(12, 12, w - 24, h - 24);
+
+      // Banner gradasi bawah
+      const grad = ctx.createLinearGradient(0, h - 90, 0, h);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0.85)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(12, h - 95, w - 24, 83);
+
+      // Teks ucapan Tahun Baru
+      ctx.fillStyle = '#ffd700';
+      ctx.font = `bold ${Math.round(w * 0.036)}px Segoe UI, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('🎆 HAPPY NEW YEAR 2027 🎆', w / 2, h - 32);
+      ctx.restore();
+    }
+
+    function animateOverlay() {
+      const w = overlayCanvas.width;
+      const h = overlayCanvas.height;
+      oCtx.clearRect(0, 0, w, h);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.03; // gravitasi ringan
+        p.alpha -= 0.018;
+
+        if (p.alpha <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        oCtx.globalAlpha = p.alpha;
+        oCtx.fillStyle = p.color;
+        oCtx.beginPath();
+        oCtx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        oCtx.fill();
+      }
+      oCtx.globalAlpha = 1;
+      drawFrameAndFireworks(oCtx, w, h);
+      requestAnimationFrame(animateOverlay);
+    }
+
+    // 3. Proses Hitung Mundur & Jepret
+    btnSnap.addEventListener('click', () => {
+      let count = 3;
+      btnSnap.disabled = true;
+      countdownEl.style.display = 'block';
+      countdownEl.textContent = count;
+
+      const timer = setInterval(() => {
+        count--;
+        if (count > 0) {
+          countdownEl.textContent = count;
+        } else {
+          clearInterval(timer);
+          countdownEl.style.display = 'none';
+          takePhoto();
+          btnSnap.disabled = false;
+        }
+      }, 1000);
+    });
+
+    function takePhoto() {
+      const w = captureCanvas.width;
+      const h = captureCanvas.height;
+
+      // Efek flash layar
+      flashEl.style.opacity = '0.9';
+      setTimeout(() => { flashEl.style.opacity = '0'; }, 150);
+
+      // Gambar video (dibalik horizontal agar sesuai preview cermin)
+      cCtx.save();
+      cCtx.translate(w, 0);
+      cCtx.scale(-1, 1);
+      cCtx.drawImage(video, 0, 0, w, h);
+      cCtx.restore();
+
+      // Gabungkan layer kembang api & bingkai ke hasil foto
+      cCtx.drawImage(overlayCanvas, 0, 0, w, h);
+
+      const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.9);
+      photoResult.src = dataUrl;
+      photoResult.style.display = 'block';
+
+      btnSnap.style.display = 'none';
+      btnRetake.style.display = 'inline-block';
+      btnDownload.style.display = 'inline-block';
+    }
+
+    // 4. Foto Ulang & Simpan
+    btnRetake.addEventListener('click', () => {
+      photoResult.style.display = 'none';
+      btnSnap.style.display = 'inline-block';
+      btnRetake.style.display = 'none';
+      btnDownload.style.display = 'none';
+    });
+
+    btnDownload.addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = `photobooth-tahun-baru-${Date.now()}.jpg`;
+      link.href = photoResult.src;
+      link.click();
+    });
+
+    startCamera();
+    animateOverlay();
+  </script>
+</body>
+</html>
