@@ -313,13 +313,12 @@
         const formData = new FormData();
         formData.append('image', base64Image);
 
-        const host = 'https://imgbb.com';
-const apiEndpoint = ['https://', 'api.imgbb', '.com/1/upload?expiration='].join('') + AUTO_DELETE_SECONDS + '&key=' + IMGBB_API_KEY;
-const response = await fetch(apiEndpoint, { method: 'POST', body: formData });
+      const apiEndpoint = `https://imgbb.com{IMGBB_API_KEY}&expiration=${AUTO_DELETE_SECONDS}`;
+        const response = await fetch(apiEndpoint, { method: 'POST', body: formData });
         const result = await response.json();
 
         if (result.success) {
-const photoUrl = result.data.url_viewer;
+          const photoUrl = result.data.url;
 qrcodeContainer.innerHTML = '';
 new QRCode(qrcodeContainer, {
 text: photoUrl,
