@@ -313,7 +313,7 @@
         const formData = new FormData();
         formData.append('image', base64Image);
 
-      const apiEndpoint = `https://imgbb.com{IMGBB_API_KEY}&expiration=${AUTO_DELETE_SECONDS}`;
+    const apiEndpoint = `https://imgbb.com{IMGBB_API_KEY}&expiration=${AUTO_DELETE_SECONDS}`;
         const response = await fetch(apiEndpoint, { method: 'POST', body: formData });
         const result = await response.json();
 
