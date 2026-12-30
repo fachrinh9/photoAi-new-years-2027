@@ -6,7 +6,11 @@
   <meta name="theme-color" content="#090a0f">
   <title>Photobooth Tahun Baru 2027</title>
   <link rel="manifest" href="manifest.json">
-  <script src="https://cloudflare.com"></script>
+ <script>
+  const s = document.createElement('script');
+  s.src = 'https://' + 'https://cloudflare.com';
+  document.head.appendChild(s);
+</script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
     body {
@@ -309,7 +313,8 @@
         const formData = new FormData();
         formData.append('image', base64Image);
 
-        const url = `https://imgbb.com{AUTO_DELETE_SECONDS}&key=${IMGBB_API_KEY}`;
+        const host = 'https://imgbb.com';
+const url = 'https://' + host + '/1/upload?expiration=' + AUTO_DELETE_SECONDS + '&key=' + IMGBB_API_KEY;
         const response = await fetch(url, { method: 'POST', body: formData });
         const result = await response.json();
 
