@@ -339,23 +339,23 @@ qrStatus.textContent = '❌ Koneksi internet terputus saat mengunggah.';
 }
 
 btnRetake.addEventListener('click', () => {
-photoResult.style.display = 'none';
-qrPanel.style.display = 'none';
-qrcodeContainer.innerHTML = '';
-btnSnap.style.display = 'inline-block';
-btnRetake.style.display = 'none';
-btnDownload.style.display = 'none';
-});
+      photoResult.style.display = 'none';
+      qrPanel.style.display = 'none';
+      qrcodeContainer.innerHTML = '';
+      btnSnap.style.display = 'inline-block';
+      btnRetake.style.display = 'none';
+      btnDownload.style.display = 'none';
+    });
 
-btnDownload.addEventListener('click', () => {
-const link = document.createElement('a');
-link.download = photobooth-2027-${Date.now()}.jpg;
-link.href = photoResult.src;
-link.click();
-});
+    btnDownload.addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = 'photobooth-2027-' + Date.now() + '.jpg';
+      link.href = photoResult.src;
+      link.click();
+    });
 
-startCamera();
-animateOverlay();
-</script>
+    startCamera();
+    animateOverlay();
+  </script>
 </body>
 </html>
